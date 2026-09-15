@@ -1,0 +1,12 @@
+log.txt
+logs/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+cookies.txt
+docs/shlott.ics
+docs/index.html
+docs/.geocode.json
+docs/.ical_sequence.json

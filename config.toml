@@ -1,0 +1,73 @@
+# Title and description templates.
+# The scraper uses the first template where every placeholder has a value.
+# It skips description lines with an empty placeholder.
+# A blank line is a paragraph break.
+#
+# Placeholders:
+#   {aircraft} {instructors} {extras} {reason} {booked_for} {booked_by}
+#   {group_name} {group_place} {address} {postcode} {geo_name} {lat} {lon}
+#   {location} {when} {duration} {notes}
+#   {url} {created_by} {created_at} {created} {opening} {title}
+
+calendar_name = "{group_name} Bookings"
+calendar_color = "#269dd9"
+
+# First complete template wins.
+title_templates = [
+  "{aircraft} · {reason} with {instructors}",
+  "{aircraft} · {reason}",
+  "{reason} with {instructors}",
+  "{reason}",
+]
+pending_prefix = "Pending: "
+
+opening_templates = [
+  "{reason} in {aircraft} with {instructors}",
+  "{reason} in {aircraft}",
+  "{reason} with {instructors}",
+  "{reason} for {booked_for}",
+  "{reason}",
+]
+
+location_templates = [
+  "{group_name}, {address}",
+  "{address}",
+  "{group_name}, {group_place}",
+  "{group_name}",
+  "Shlott",
+]
+
+# Nominatim lookup. No API key. Cache: docs/.geocode.json.
+geocode = true
+# Search string. Empty: group name, then geocode_fallbacks.
+geocode_query = ""
+geocode_fallbacks = []
+
+created_templates = [
+  "Created by {created_by} on {created_at}",
+  "Created by {created_by}",
+  "Booked on {created_at}",
+]
+
+# Extra people on the booking (students, members).
+other_line = "{kind}: {name}"
+
+# Skip notes that repeat the booked-for or booked-by name.
+skip_duplicate_notes = true
+
+description_lines = [
+  "{opening}",
+  "{location}",
+  "When: {when} ({duration})",
+  "",
+  "Booked for: {booked_for}",
+  "Aircraft: {aircraft}",
+  "Instructor: {instructors}",
+  "{extras}",
+  "Reason: {reason}",
+  "Notes: {notes}",
+  "",
+  "{created}",
+  "",
+  "Open in Shlott: {url}",
+]
