@@ -52,6 +52,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p logs
+          touch logs/scrape-start
           if [ -z "${SHLOTT_COOKIES:-}" ] && [ -z "${SHLOTT_COOKIE:-}" ]; then
             echo "Missing SHLOTT_COOKIES (or SHLOTT_COOKIE) repository secret"
             exit 1
@@ -77,11 +78,11 @@ jobs:
 
       - name: Validate output
         run: |
-          if [ ! -f docs/shlott.ics ]; then
-            echo "ERROR: missing docs/shlott.ics"
+          if ! [ docs/shlott.ics -nt logs/scrape-start ]; then
+            echo "ERROR: docs/shlott.ics was not regenerated in this run"
             exit 1
           fi
-          grep -q "BEGIN:VCALENDAR" docs/shlott.ics
+          python -c 'from pathlib import Path; from generate_ics import validate_calendar; print("Validated", validate_calendar(Path("docs/shlott.ics").read_text()), "events")'
 
       - name: Commit and push if changed
         run: |

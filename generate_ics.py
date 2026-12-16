@@ -966,6 +966,46 @@ def generate_ical(events: Iterable[str], group_name: str = "") -> str:
     return ICAL_NEWLINE.join(header) + ICAL_NEWLINE + "".join(events) + f"END:VCALENDAR{ICAL_NEWLINE}"
 
 
+def validate_calendar(content: str) -> int:
+    """Validate a freshly generated calendar; an explicitly empty list is valid."""
+    lines = content.splitlines()
+    if not lines or lines[0] != "BEGIN:VCALENDAR" or lines[-1] != "END:VCALENDAR":
+        raise ValueError("Incomplete calendar")
+    entry = None
+    uids = set()
+    for line in lines:
+        if line == "BEGIN:VEVENT":
+            if entry is not None:
+                raise ValueError("Nested booking event")
+            entry = {}
+        elif line == "END:VEVENT":
+            if entry is None:
+                raise ValueError("Unmatched booking event")
+            for key in ("UID", "DTSTAMP", "DTSTART", "DTEND", "SUMMARY", "STATUS", "SEQUENCE"):
+                if not entry.get(key):
+                    raise ValueError(f"Missing booking event property {key}")
+            if entry["UID"] in uids:
+                raise ValueError("Duplicate booking UID")
+            uids.add(entry["UID"])
+            start = datetime.strptime(entry["DTSTART"], "%Y%m%dT%H%M%SZ")
+            end = datetime.strptime(entry["DTEND"], "%Y%m%dT%H%M%SZ")
+            datetime.strptime(entry["DTSTAMP"], "%Y%m%dT%H%M%SZ")
+            if end <= start or entry["STATUS"] not in ("CONFIRMED", "CANCELLED", "TENTATIVE"):
+                raise ValueError("Invalid booking time or status")
+            if int(entry["SEQUENCE"]) < 0:
+                raise ValueError("Invalid booking event revision")
+            entry = None
+        elif entry is not None and ":" in line and not line.startswith((" ", "\t")):
+            key, value = line.split(":", 1)
+            key = key.split(";", 1)[0]
+            if key in entry:
+                raise ValueError(f"Duplicate booking property {key}")
+            entry[key] = value
+    if entry is not None:
+        raise ValueError("Unclosed booking event")
+    return len(uids)
+
+
 def write_atomic(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -1165,6 +1205,8 @@ def main() -> None:
         for booking in sorted(events, key=lambda b: (b.start, b.booking_id))
     ]
     ical = generate_ical(vevents, group_name)
+    if validate_calendar(ical) != len(events):
+        raise ValueError("Generated calendar does not match the booking count")
     ics_path = OUTPUT_DIR / OUTPUT_FILE
     write_atomic(ics_path, ical)
     write_atomic(OUTPUT_DIR / "index.html", build_index_html(events, group_name))

@@ -70,6 +70,16 @@ class BookingsTests(unittest.TestCase):
         )
         self.assertEqual(bookings, [])
 
+    def test_calendar_validation_allows_complete_empty_list_and_rejects_bad_events(self):
+        self.assertEqual(scraper.validate_calendar(scraper.generate_ical([], "Club")), 0)
+        _, bookings = scraper.parse_upcoming_rows(booking_table("1"))
+        event = scraper.make_vevent(bookings[0], datetime(2026, 12, 16, tzinfo=timezone.utc))
+        self.assertEqual(scraper.validate_calendar(scraper.generate_ical([event], "Club")), 1)
+        with self.assertRaises(ValueError):
+            scraper.validate_calendar(scraper.generate_ical([event, event], "Club"))
+        with self.assertRaises(ValueError):
+            scraper.validate_calendar(scraper.generate_ical([event.replace("END:VEVENT", "")], "Club"))
+
     def test_temporary_cookie_file_removed_on_success_and_failure(self):
         for fail in (False, True):
             with self.subTest(fail=fail), TemporaryDirectory() as tmp:
