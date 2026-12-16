@@ -521,7 +521,10 @@ def build_session() -> requests.Session:
         return session
     if netscape_text:
         path = _write_temp_netscape(netscape_text)
-        _load_netscape(session, path)
+        try:
+            _load_netscape(session, path)
+        finally:
+            Path(path).unlink(missing_ok=True)
         logging.info("Using SHLOTT_COOKIES Netscape secret")
         return session
     if os.path.isfile(cookie_file):
@@ -634,20 +637,21 @@ def parse_upcoming_rows(html: str, required: bool = True) -> tuple[str, List[Boo
     for row in table.select("tbody tr"):
         cells = row.find_all("td")
         if len(cells) < 5:
-            continue
+            # A normal empty table may contain a single explanatory cell.
+            if re.search(r"no (?:data available|(?:upcoming|up coming|pending) bookings)", row.get_text(" ", strip=True), re.I):
+                continue
+            raise ValueError("Unexpected booking table row; refusing to publish an incomplete calendar")
         details_btn = row.select_one("[data-booking-id]")
         booking_id = (details_btn.get("data-booking-id") if details_btn else "") or ""
         if not booking_id:
             hidden = row.select_one("input[name='booking_id']")
             booking_id = hidden.get("value") if hidden else ""
         if not booking_id:
-            logging.warning("Skipping row without a booking id")
-            continue
+            raise ValueError("Booking row missing its id; refusing to publish an incomplete calendar")
         start = _cell_datetime(cells[0])
         end = _cell_datetime(cells[1])
         if start is None or end is None:
-            logging.warning("Skipping booking %s: could not parse start/end", booking_id)
-            continue
+            raise ValueError("Booking row has an unrecognised start/end; refusing to publish an incomplete calendar")
         bookings.append(
             Booking(
                 booking_id=str(booking_id),
@@ -1112,18 +1116,22 @@ def scrape_bookings(session: requests.Session) -> tuple[str, List[Booking]]:
     group_name, bookings = parse_upcoming_rows(upcoming.text)
     logging.info("Found %d upcoming booking(s) for %s", len(bookings), group_name)
 
-    try:
-        pending = fetch_with_retries(session, f"{BASE_URL}{PENDING_PATH}")
-        if pending.status_code == 200 and "/login" not in pending.url.lower():
-            _, extra = parse_upcoming_rows(pending.text, required=False)
-            known = {b.booking_id for b in bookings}
-            for booking in extra:
-                if booking.booking_id not in known:
-                    booking.pending = True
-                    logging.info("Including pending booking %s", booking.booking_id)
-                    bookings.append(booking)
-    except requests.RequestException as exc:
-        logging.warning("Pending bookings page skipped: %s", exc)
+    # Both lists must be complete before comparing current IDs to previous
+    # state. Otherwise a temporary pending-page failure would mark those
+    # bookings as cancelled even though the service had not cancelled them.
+    pending = fetch_with_retries(session, f"{BASE_URL}{PENDING_PATH}")
+    assert_logged_in(pending)
+    pending.raise_for_status()
+    if pending.status_code != 200:
+        raise requests.RequestException("Unexpected status for pending bookings")
+    _, extra = parse_upcoming_rows(pending.text)
+    known = {b.booking_id for b in bookings}
+    for booking in extra:
+        if booking.booking_id not in known:
+            booking.pending = True
+            logging.info("Including pending booking %s", booking.booking_id)
+            bookings.append(booking)
+            known.add(booking.booking_id)
 
     for booking in bookings:
         enrich_booking(session, booking)

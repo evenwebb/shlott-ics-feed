@@ -36,7 +36,9 @@ pip install -r requirements.txt
 python3 generate_ics.py
 ```
 
-The scraper writes files into `docs/`. Git ignores `cookies.txt` and the generated `.ics`.
+The scraper writes files into `docs/`. Git ignores `cookies.txt` and the generated `.ics`. A failed or unrecognisable upcoming or pending bookings list stops the update rather than treating missing bookings as cancellations.
+
+Run the offline regression tests with `python -m unittest discover -s tests`.
 
 ## Configuration
 
