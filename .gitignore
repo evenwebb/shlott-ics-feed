@@ -10,3 +10,16 @@ docs/shlott.ics
 docs/index.html
 docs/.geocode.json
 docs/.ical_sequence.json
+
+# Local environments, tool caches and transient files
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.tmp
+.DS_Store
+.idea/
+
+# Private runtime data (never publish with the calendar site)
+data/

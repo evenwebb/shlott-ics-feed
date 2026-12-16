@@ -82,7 +82,7 @@ description_lines = [
 | `geocode_query` | empty | Force a search string |
 | `geocode_fallbacks` | empty | Extra Nominatim queries after the group name |
 
-Club legal names often miss in Nominatim. Put an airfield or place name in `geocode_fallbacks`. The scraper caches the pin in `docs/.geocode.json`.
+Club legal names often miss in Nominatim. Put an airfield or place name in `geocode_fallbacks`. The scraper caches the pin in the private, ignored `data/geocode.json` file. Existing local cache/state files under `docs/` are read as a fallback; next successful writes go to `data/`. Inspect and remove old private state under `docs/` before serving that directory publicly.
 
 ## GitHub Actions
 
@@ -123,3 +123,15 @@ Apple Calendar and Google Calendar fetch the URL with no login. A private GitHub
 [GPL-3.0](LICENSE)
 
 This project is not affiliated with Shlott. Booking data comes from your logged-in account.
+
+## Project layout
+
+- `generate_ics.py` — standalone CLI.
+- `config.toml` — editable booking display configuration.
+- `.env.example` — example local credentials configuration, never store real cookies in Git.
+- `tests/` — offline regression tests.
+- `data/` — private, ignored booking sequence and geocoding state; not part of the published site.
+- `docs/` — generated local subscription feed and landing page (subscription paths unchanged).
+- `.github/workflows/scrape.yml.disabled` — optional workflow, disabled by default.
+
+Source files use UTF-8/LF and calendar files retain CRLF. Run tests with `python -m unittest discover -s tests` and format Python with `ruff format generate_ics.py tests` (install `requirements-dev.txt`; configuration in `pyproject.toml`). The optional workflow runs the same formatting and import checks.

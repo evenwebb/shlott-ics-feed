@@ -26,8 +26,11 @@ PENDING_PATH = "/bookings/pending"
 DETAILS_PATH = "/ajax/get-booking-details/{booking_id}"
 OUTPUT_DIR = Path("docs")
 OUTPUT_FILE = "shlott.ics"
-STATE_FILE = OUTPUT_DIR / ".ical_sequence.json"
-GEOCODE_CACHE = OUTPUT_DIR / ".geocode.json"
+DATA_DIR = Path("data")
+STATE_FILE = DATA_DIR / "ical_sequence.json"
+GEOCODE_CACHE = DATA_DIR / "geocode.json"
+LEGACY_STATE_FILE = OUTPUT_DIR / ".ical_sequence.json"
+LEGACY_GEOCODE_CACHE = OUTPUT_DIR / ".geocode.json"
 TIMEZONE = "Europe/London"
 TZ = ZoneInfo(TIMEZONE)
 REQUEST_TIMEOUT = 20
@@ -193,17 +196,17 @@ def geocode_queries(group_name: str) -> List[str]:
 
 
 def _load_geocode_cache() -> Dict[str, Any]:
-    if not GEOCODE_CACHE.is_file():
+    path = GEOCODE_CACHE if GEOCODE_CACHE.is_file() else LEGACY_GEOCODE_CACHE
+    if not path.is_file():
         return {}
     try:
-        return json.loads(GEOCODE_CACHE.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return {}
 
 
 def _save_geocode_cache(payload: Dict[str, Any]) -> None:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    GEOCODE_CACHE.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_atomic(GEOCODE_CACHE, json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
 
 def _nominatim_search(query: str) -> Optional[Dict[str, str]]:
@@ -445,7 +448,9 @@ class Booking:
             "created_at": created_at,
         }
         values["location"] = render_first(cfg.get("location_templates") or [], values, "Shlott")
-        values["opening"] = render_first(cfg.get("opening_templates") or [], values, values["reason"])
+        values["opening"] = render_first(
+            cfg.get("opening_templates") or [], values, values["reason"]
+        )
         values["created"] = render_first(cfg.get("created_templates") or [], values)
         values["title"] = render_first(cfg.get("title_templates") or [], values, values["reason"])
         return values
@@ -554,7 +559,11 @@ def _load_netscape(session: requests.Session, path: str) -> None:
     jar = MozillaCookieJar(path)
     jar.load(ignore_discard=True, ignore_expires=True)
     session.cookies.update(jar)
-    if not any(c.name.startswith(("shlott_session", "remember_web", "laravel_session")) or "shlott" in c.domain for c in session.cookies):
+    if not any(
+        c.name.startswith(("shlott_session", "remember_web", "laravel_session"))
+        or "shlott" in c.domain
+        for c in session.cookies
+    ):
         logging.warning("Cookie jar has no shlott_session or remember_web cookie")
 
 
@@ -638,20 +647,30 @@ def parse_upcoming_rows(html: str, required: bool = True) -> tuple[str, List[Boo
         cells = row.find_all("td")
         if len(cells) < 5:
             # A normal empty table may contain a single explanatory cell.
-            if re.search(r"no (?:data available|(?:upcoming|up coming|pending) bookings)", row.get_text(" ", strip=True), re.I):
+            if re.search(
+                r"no (?:data available|(?:upcoming|up coming|pending) bookings)",
+                row.get_text(" ", strip=True),
+                re.I,
+            ):
                 continue
-            raise ValueError("Unexpected booking table row; refusing to publish an incomplete calendar")
+            raise ValueError(
+                "Unexpected booking table row; refusing to publish an incomplete calendar"
+            )
         details_btn = row.select_one("[data-booking-id]")
         booking_id = (details_btn.get("data-booking-id") if details_btn else "") or ""
         if not booking_id:
             hidden = row.select_one("input[name='booking_id']")
             booking_id = hidden.get("value") if hidden else ""
         if not booking_id:
-            raise ValueError("Booking row missing its id; refusing to publish an incomplete calendar")
+            raise ValueError(
+                "Booking row missing its id; refusing to publish an incomplete calendar"
+            )
         start = _cell_datetime(cells[0])
         end = _cell_datetime(cells[1])
         if start is None or end is None:
-            raise ValueError("Booking row has an unrecognised start/end; refusing to publish an incomplete calendar")
+            raise ValueError(
+                "Booking row has an unrecognised start/end; refusing to publish an incomplete calendar"
+            )
         bookings.append(
             Booking(
                 booking_id=str(booking_id),
@@ -691,7 +710,9 @@ def enrich_booking(session: requests.Session, booking: Booking) -> None:
         return
 
     soup = BeautifulSoup(response.text, "html.parser")
-    items = [re.sub(r"\s+", " ", li.get_text(" ", strip=True)) for li in soup.select(".list-group-item")]
+    items = [
+        re.sub(r"\s+", " ", li.get_text(" ", strip=True)) for li in soup.select(".list-group-item")
+    ]
     for item in items:
         lower = item.lower()
         if lower.startswith("booked for"):
@@ -735,7 +756,9 @@ def enrich_booking(session: requests.Session, booking: Booking) -> None:
                 continue
             match = RESOURCE_RE.search(f"- {text}")
             kind = match.group(2).lower() if match else ""
-            if any(token in kind for token in ("instructor", "member", "person", "student", "staff")):
+            if any(
+                token in kind for token in ("instructor", "member", "person", "student", "staff")
+            ):
                 booking.people.append(text)
             else:
                 booking.resources.append(text)
@@ -759,18 +782,18 @@ def _parse_shlott_datetime(value: str) -> Optional[datetime]:
 
 
 def load_state() -> Dict[str, dict]:
-    if not STATE_FILE.is_file():
+    path = STATE_FILE if STATE_FILE.is_file() else LEGACY_STATE_FILE
+    if not path.is_file():
         return {}
     try:
-        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        logging.warning("Could not parse %s; starting with empty state", STATE_FILE)
+        logging.warning("Could not parse %s; starting with empty state", path)
         return {}
 
 
 def save_state(state: Dict[str, dict]) -> None:
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_atomic(STATE_FILE, json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
 def apply_sequence(bookings: List[Booking], state: Dict[str, dict]) -> List[Booking]:
@@ -803,8 +826,12 @@ def apply_sequence(bookings: List[Booking], state: Dict[str, dict]) -> List[Book
         if booking_id in current_ids:
             continue
         try:
-            start = datetime.strptime(previous["dtstart"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
-            end = datetime.strptime(previous["dtend"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+            start = datetime.strptime(previous["dtstart"], "%Y%m%dT%H%M%SZ").replace(
+                tzinfo=timezone.utc
+            )
+            end = datetime.strptime(previous["dtend"], "%Y%m%dT%H%M%SZ").replace(
+                tzinfo=timezone.utc
+            )
         except (KeyError, ValueError):
             state.pop(booking_id, None)
             continue
@@ -854,10 +881,7 @@ def _fmt_utc(dt: datetime) -> str:
 
 def _escape_and_fold(text: str, prefix: str) -> str:
     escaped = (
-        text.replace("\\", "\\\\")
-        .replace(";", r"\;")
-        .replace(",", r"\,")
-        .replace("\n", r"\n")
+        text.replace("\\", "\\\\").replace(";", r"\;").replace(",", r"\,").replace("\n", r"\n")
     )
     full_line = prefix + escaped
     if len(full_line) <= ICAL_LINE_LENGTH:
@@ -963,7 +987,9 @@ def generate_ical(events: Iterable[str], group_name: str = "") -> str:
     color = _calendar_color()
     if color:
         header.extend([f"COLOR:{color}", f"X-APPLE-CALENDAR-COLOR:{color}"])
-    return ICAL_NEWLINE.join(header) + ICAL_NEWLINE + "".join(events) + f"END:VCALENDAR{ICAL_NEWLINE}"
+    return (
+        ICAL_NEWLINE.join(header) + ICAL_NEWLINE + "".join(events) + f"END:VCALENDAR{ICAL_NEWLINE}"
+    )
 
 
 def validate_calendar(content: str) -> int:
@@ -1023,10 +1049,7 @@ def _accent_css() -> str:
     except ValueError:
         red, green, blue = (38, 157, 217)
         color = "#269dd9"
-    return (
-        f"--accent:{color};"
-        f"--accent-dim:rgba({red},{green},{blue},0.14)"
-    )
+    return f"--accent:{color};--accent-dim:rgba({red},{green},{blue},0.14)"
 
 
 def build_index_html(bookings: List[Booking], group_name: str) -> str:
@@ -1037,9 +1060,7 @@ def build_index_html(bookings: List[Booking], group_name: str) -> str:
     now = datetime.now(TZ).strftime("%d %B %Y at %H:%M")
     accent = _accent_css()
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    source_link = (
-        f'<a href="https://github.com/{repo}">GitHub</a>' if repo else "GitHub"
-    )
+    source_link = f'<a href="https://github.com/{repo}">GitHub</a>' if repo else "GitHub"
     upcoming = [b for b in bookings if b.status != "CANCELLED"]
     rows = []
     for booking in sorted(upcoming, key=lambda b: b.start):
@@ -1116,7 +1137,7 @@ footer a{{color:var(--accent)}}
 <article class="inst-card"><h3>Refresh</h3><p>The Actions workflow scrapes <code>/bookings/up-coming</code> on a schedule. Your calendar app fetches new events on its own refresh.</p></article>
 </div>
 <section class="meetings-card">
-<div class="stat-badge">{len(upcoming)} upcoming booking{'s' if len(upcoming) != 1 else ''}</div>
+<div class="stat-badge">{len(upcoming)} upcoming booking{"s" if len(upcoming) != 1 else ""}</div>
 <table>
 <thead><tr><th>Date</th><th>Time</th><th>Booking</th></tr></thead>
 <tbody>
@@ -1140,10 +1161,7 @@ function toggleTheme(){{var c=document.documentElement.getAttribute('data-theme'
 
 def _html(value: str) -> str:
     return (
-        value.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
+        value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
     )
 
 

@@ -1,10 +1,11 @@
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
-from datetime import datetime, timezone
 
 import requests
+
 import generate_ics as scraper
 
 
@@ -19,9 +20,9 @@ def response(text, status=200):
 def booking_table(booking_id, start="13/01/2027 19:00", end="13/01/2027 20:00"):
     return (
         '<table class="data-table"><tbody><tr>'
-        f'<td>{start}</td><td>{end}</td><td></td><td>Member</td><td>Lesson</td>'
+        f"<td>{start}</td><td>{end}</td><td></td><td>Member</td><td>Lesson</td>"
         f'<td><button data-booking-id="{booking_id}"></button></td>'
-        '</tr></tbody></table>'
+        "</tr></tbody></table>"
     )
 
 
@@ -78,16 +79,22 @@ class BookingsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             scraper.validate_calendar(scraper.generate_ical([event, event], "Club"))
         with self.assertRaises(ValueError):
-            scraper.validate_calendar(scraper.generate_ical([event.replace("END:VEVENT", "")], "Club"))
+            scraper.validate_calendar(
+                scraper.generate_ical([event.replace("END:VEVENT", "")], "Club")
+            )
 
     def test_temporary_cookie_file_removed_on_success_and_failure(self):
         for fail in (False, True):
             with self.subTest(fail=fail), TemporaryDirectory() as tmp:
                 path = Path(tmp) / "cookies.txt"
                 path.write_text("test content")
-                with patch.dict("os.environ", {"SHLOTT_COOKIES": "test", "SHLOTT_COOKIE": ""}), \
-                    patch.object(scraper, "_write_temp_netscape", return_value=str(path)), \
-                    patch.object(scraper, "_load_netscape", side_effect=ValueError if fail else None):
+                with (
+                    patch.dict("os.environ", {"SHLOTT_COOKIES": "test", "SHLOTT_COOKIE": ""}),
+                    patch.object(scraper, "_write_temp_netscape", return_value=str(path)),
+                    patch.object(
+                        scraper, "_load_netscape", side_effect=ValueError if fail else None
+                    ),
+                ):
                     if fail:
                         with self.assertRaises(ValueError):
                             scraper.build_session()
