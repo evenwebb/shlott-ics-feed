@@ -37,7 +37,7 @@ location_templates = [
   "Shlott",
 ]
 
-# Nominatim lookup. No API key. Cache: docs/.geocode.json.
+# Nominatim lookup. No API key. Cache: data/geocode.json.
 geocode = true
 # Search string. Empty: group name, then geocode_fallbacks.
 geocode_query = ""

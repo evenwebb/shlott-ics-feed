@@ -1,3 +1,5 @@
+> **Archived.** This repository worked as described when archived on 27 December 2026. The workflow stays disabled; unarchive the repository and rename `scrape.yml.disabled` to `scrape.yml` to run it again.
+
 # Shlott ICS Feed
 
 You run a scraper against [Upcoming Bookings](https://www.shlott.com/bookings/up-coming) and get an iCalendar file. Apple Calendar and Google Calendar subscribe to that file.

@@ -18,7 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       CREATE_FAILURE_ISSUE: ${{ vars.CREATE_FAILURE_ISSUE || 'true' }}
       SCRAPER_RUN_ATTEMPTS: ${{ vars.SCRAPER_RUN_ATTEMPTS || '2' }}
@@ -26,15 +25,15 @@ jobs:
       SHLOTT_COOKIES: ${{ secrets.SHLOTT_COOKIES }}
       SHLOTT_COOKIE: ${{ secrets.SHLOTT_COOKIE }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - uses: astral-sh/setup-uv@v4
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: requirements.txt
@@ -99,11 +98,18 @@ jobs:
             exit 0
           fi
           git commit -m "Update Shlott bookings calendar"
-          git push
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            git pull --rebase origin main || true
+            sleep 5
+          done
+          exit 1
 
       - name: Upload failure logs artifact
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scraper-failure-logs-${{ github.run_id }}
           retention-days: 7
@@ -112,7 +118,7 @@ jobs:
 
       - name: Create or update failure issue
         if: failure() && env.CREATE_FAILURE_ISSUE == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require("fs");
